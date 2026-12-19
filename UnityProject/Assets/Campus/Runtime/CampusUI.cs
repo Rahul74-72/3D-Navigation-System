@@ -11,9 +11,15 @@ namespace Campus.Navigation
         private VisualElement root, panel, mapTools, calibration;
         private ScrollView results;
         private Label status, destination, mode, qrPrompt;
+        private Label cue;
+        private float nextCue;
+        private int frames;
+        private float sampleStart,nextPanel;
+        private bool showStats;
+        private string stats="";
         private TextField search;
         private DropdownField floors, buildings, starts;
-        private Button confirm, arButton, viewButton;
+        private Button confirm, arButton, viewButton, routeButton, showRoutes;
         private Image cameraPreview;
         private bool portrait;
         private int width, height;
@@ -32,11 +38,13 @@ namespace Campus.Navigation
             panel.style.backgroundColor=new Color(.97f,.98f,.98f,.98f);panel.style.paddingLeft=18;panel.style.paddingRight=18;panel.style.paddingTop=14;panel.style.paddingBottom=14;
             var title=new Label("CAMPUS");title.style.fontSize=20;title.style.unityFontStyleAndWeight=FontStyle.Bold;title.style.color=ink;panel.Add(title);
             mode=new Label();mode.style.fontSize=12;mode.style.color=teal;panel.Add(mode);
+            mode.tooltip="Tap for frame timing";
+            mode.RegisterCallback<ClickEvent>(_=>{showStats=!showStats;sampleStart=Time.unscaledTime;frames=0;stats="";});
             search=new TextField();search.label="Destination";search.style.marginTop=12;panel.Add(search);search.RegisterValueChangedCallback(_=>RefreshRooms());
             search.name="DestinationSearch";
             var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;panel.Add(row);
             buildings=new DropdownField(new System.Collections.Generic.List<string>{"All","A","B"},0);buildings.style.flexGrow=1;row.Add(buildings);
-            floors=new DropdownField(new System.Collections.Generic.List<string>{"All floors","Ground","Floor 1","Floor 2","Floor 3"},0);floors.style.flexGrow=1;row.Add(floors);
+            floors=new DropdownField(new System.Collections.Generic.List<string>{"All floors","Ground","Floor 1","Floor 2","Floor 3","Rooftop"},0);floors.style.flexGrow=1;row.Add(floors);
             buildings.name="BuildingFilter";floors.name="FloorFilter";
             buildings.RegisterValueChangedCallback(_=>RefreshRooms());floors.RegisterValueChangedCallback(_=>{RefreshRooms();app.SetFloor(floors.index-1);});
             row.style.height=44;row.style.flexShrink=0;
@@ -50,6 +58,13 @@ namespace Campus.Navigation
             actions.style.height=38;actions.style.flexShrink=0;
             Button(actions,"Preview",()=>app.Preview());Button(actions,"Scan QR",()=>app.StartScan());Button(actions,"Stop",()=>app.StopNavigation());
             foreach(var child in actions.Children())child.style.flexGrow=1;
+            var routeActions=new VisualElement();routeActions.style.flexDirection=FlexDirection.Row;panel.Add(routeActions);
+            routeButton=Button(routeActions,"Next route",()=>app.NextRoute());routeButton.style.flexGrow=1;
+            showRoutes=Button(routeActions,"Show route",()=>app.ToggleRoutes());showRoutes.style.flexGrow=1;
+            var blockages=new Foldout{text="Manual blockage preview",value=false};panel.Add(blockages);
+            var warning=new Label("Model simulation; no automatic hazard detection.");warning.style.whiteSpace=WhiteSpace.Normal;blockages.Add(warning);
+            var hazardRow=new VisualElement();hazardRow.style.flexDirection=FlexDirection.Row;blockages.Add(hazardRow);
+            Button(hazardRow,"Fire ahead",()=>app.BlockAhead("Fire"));Button(hazardRow,"Debris ahead",()=>app.BlockAhead("Earthquake debris"));Button(hazardRow,"Clear",()=>app.ClearBlockages());
             arButton=Button(panel,"AR view",()=>{if(!app.tracking.HasAR)app.StartScan();else app.SetARView(!app.ARView);});
             status=new Label();status.style.whiteSpace=WhiteSpace.Normal;status.style.fontSize=13;status.style.minHeight=48;status.style.marginTop=8;panel.Add(status);
             calibration=new VisualElement();panel.Add(calibration);
@@ -72,6 +87,12 @@ namespace Campus.Navigation
             {
                 var input=field.Q<VisualElement>(className:"unity-base-field__input");if(input!=null){input.style.paddingTop=0;input.style.paddingBottom=0;input.style.alignItems=Align.Center;}
             }
+            cue=new Label(){name="RouteGuidance",pickingMode=PickingMode.Ignore};
+            cue.style.position=Position.Absolute;cue.style.top=64;cue.style.right=16;
+            cue.style.backgroundColor=new Color(.035f,.24f,.24f,.96f);cue.style.color=Color.white;
+            cue.style.paddingLeft=14;cue.style.paddingRight=14;cue.style.paddingTop=9;cue.style.paddingBottom=9;
+            cue.style.fontSize=15;cue.style.unityFontStyleAndWeight=FontStyle.Bold;
+            cue.style.whiteSpace=WhiteSpace.Normal;cue.style.display=DisplayStyle.None;root.Add(cue);
             RefreshRooms(); Layout();
         }
 
@@ -82,10 +103,7 @@ namespace Campus.Navigation
         }
         public static string Query(string text)
         {
-            text=(text??"").Trim();
-            foreach(string prefix in new[]{"take me to ","navigate to ","go to ","find "})
-                if(text.StartsWith(prefix,System.StringComparison.OrdinalIgnoreCase))return text.Substring(prefix.Length).Trim();
-            return text;
+            return RouteCoach.Query(text);
         }
         private void RefreshRooms()
         {
@@ -103,6 +121,7 @@ namespace Campus.Navigation
             width=Screen.width;height=Screen.height;portrait=height>width;
             var settings=GetComponent<UIDocument>().panelSettings;settings.scale=Mathf.Max(.7f,portrait?width/430f:height/900f);
             panel.style.left=0;panel.style.bottom=0;
+            cue.style.maxWidth=Mathf.Max(120,Mathf.Min(370,width/settings.scale-(portrait?32:372)));
             panel.style.width=portrait?Length.Percent(100):new Length(340);
             panel.style.height=portrait?Length.Percent(62):Length.Percent(100);
             app.mapCamera.rect=portrait?new Rect(0,.62f,1,.38f):new Rect(340*settings.scale/width,0,1-340*settings.scale/width,1);
@@ -111,7 +130,25 @@ namespace Campus.Navigation
         {
             if(root==null||mode==null)return;
             if(width!=Screen.width||height!=Screen.height)Layout();
-            status.text=app.Status;mode.text=app.Mode==NavigationMode.Preview?"PREVIEW / NOT LIVE LOCATION":app.Mode==NavigationMode.Live?"LIVE / CALIBRATED":"MAP / CHECKPOINT POSITIONING";
+            if(showStats){
+                frames++;
+                float elapsed=Time.unscaledTime-sampleStart;
+                if(elapsed>=1){
+                    stats="   "+Mathf.RoundToInt(frames/elapsed)+" fps   "+(elapsed*1000/frames).ToString("F1")+" ms";
+                    frames=0;sampleStart=Time.unscaledTime;
+                }
+            }
+            if(Time.unscaledTime<nextPanel)return;
+            nextPanel=Time.unscaledTime+.1f;
+            if(Time.unscaledTime>=nextCue){
+                nextCue=Time.unscaledTime+.2f;
+                string message=app.Guidance();
+                cue.style.display=message.Length>0?DisplayStyle.Flex:DisplayStyle.None;
+                cue.text=message;
+            }
+            routeButton.text=app.RouteCount>0?"Route "+(app.SelectedRoute+1)+"/"+app.RouteCount+" - Next":"No route";
+            routeButton.SetEnabled(app.RouteCount>1&&app.HasRoute);showRoutes.text=app.ShowRoutes?"Hide route":"Show route";
+            status.text=app.Status;mode.text=(app.Mode==NavigationMode.Preview?"PREVIEW / NOT LIVE LOCATION":app.Mode==NavigationMode.Live?"LIVE / CALIBRATED":"MAP / CHECKPOINT POSITIONING")+stats;
             destination.text=app.Destination==null?"Choose a destination":app.Destination.Label;
             if(portrait)panel.style.height=Length.Percent(app.tracking.Pending!=null?79:62);
             arButton.text=app.ARView?"3D map":"AR view";

@@ -41,3 +41,7 @@ UnityProject/Assets/Navigation/Controllers.meta
 UnityProject/Assets/Navigation/Scripts/CampusRoutePlayback.cs*
 *.blend1
 *.blend2
+
+# Restored from SourceAssets/Peepal.asset.gz
+UnityProject/Assets/Campus/Landscape/Peepal broad heart-shaped leaves.asset
+*.restore-tmp

@@ -39,6 +39,7 @@ namespace Campus.Editor
             var data=JsonUtility.FromJson<CampusData>(File.ReadAllText(dataPath));
             var missing=CampusData.Washrooms().Where(r=>!data.rooms.Any(existing=>existing.id==r.id)).ToArray();
             if(missing.Length>0){data.rooms=data.rooms.Concat(missing).ToArray();File.WriteAllText(dataPath,JsonUtility.ToJson(data,true));}
+            data.rooms=CampusWing.Extend(data.rooms); CampusWing.SetGateHeights(data); File.WriteAllText(dataPath,JsonUtility.ToJson(data,true));
             AssetDatabase.Refresh();
             var root=GameObject.Find("Campus_Main_Gates_Model");
             var camera=GameObject.Find("Campus Preview Camera").GetComponent<Camera>();camera.name="Map Camera";camera.cullingMask=~(1<<30);camera.overrideSceneCullingMask=0;camera.orthographic=true;
@@ -48,8 +49,12 @@ namespace Campus.Editor
             app.gameObject.AddComponent<CampusSmoke>();
             app.catalogue=AssetDatabase.LoadAssetAtPath<TextAsset>(dataPath);app.navigation=AssetDatabase.LoadAssetAtPath<NavMeshData>("Assets/Navigation/CampusFirstFloorWalkable.asset");app.building=root.transform;app.mapCamera=camera;
             CampusWashrooms.Apply(root.transform);
+            CampusBuildingB.Apply(root.transform);
             CampusOfficeRoute.Apply(root.transform,app.navigation);
             CampusNameplates.Apply(root.transform,JsonUtility.FromJson<CampusData>(app.catalogue.text));
+            CampusSubdivision.Apply(root.transform);
+            CampusWing.Apply(root.transform);
+            CampusOfficeRoute.Apply(root.transform,app.navigation);
             app.routeMaterial=Material("Route",new Color(.04f,.65f,.4f));app.positionMaterial=Material("Position",new Color(.05f,.4f,.85f));
             var neutral=AssetDatabase.LoadAssetAtPath<Material>("Assets/Navigation/CampusNeutralConcrete.mat");
             foreach(var rr in root.GetComponentsInChildren<Renderer>(true))
@@ -73,7 +78,7 @@ namespace Campus.Editor
             if(settings==null){settings=ScriptableObject.CreateInstance<PanelSettings>();settings.name="Campus Panel";AssetDatabase.CreateAsset(settings,"Assets/Campus/Data/CampusPanel.asset");}
             settings.themeStyleSheet=AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/Campus/Data/CampusTheme.tss");
             EditorUtility.SetDirty(settings);ui.GetComponent<UIDocument>().panelSettings=settings;
-            ConfigureAndroid();EditorSceneManager.SaveScene(scene,ScenePath);EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};AssetDatabase.SaveAssets();
+            CampusLandscape.Apply();ConfigureAndroid();EditorSceneManager.SaveScene(scene,ScenePath);EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};AssetDatabase.SaveAssets();
             ExportMarkers(JsonUtility.FromJson<CampusData>(app.catalogue.text));ValidateRoutes();Debug.Log("CAMPUS_PREPARE_OK");
         }
         private static Material Material(string name,Color color)
@@ -150,3 +155,5 @@ namespace Campus.Editor
         }
     }
 }
+
+

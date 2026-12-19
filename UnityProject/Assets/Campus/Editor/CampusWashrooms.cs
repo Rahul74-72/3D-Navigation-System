@@ -22,10 +22,13 @@ namespace Campus.Editor
                 // The old gallery railing runs through the washroom facade; preserve only its outside spans.
                 var gallery=renderers.Single(r=>r.name=="MEASURED_gallery_outer_boundary_wall"+suffix);
                 var rail=gallery.bounds;gallery.gameObject.SetActive(false);
-                Box(group,"GalleryBoundary_Before",new Vector3(rail.center.x,rail.center.y,(rail.min.z+bounds.min.z)*.5f),
-                    new Vector3(rail.size.x,rail.size.y,bounds.min.z-rail.min.z),gallery.sharedMaterial);
-                Box(group,"GalleryBoundary_After",new Vector3(rail.center.x,rail.center.y,(bounds.max.z+rail.max.z)*.5f),
-                    new Vector3(rail.size.x,rail.size.y,rail.max.z-bounds.max.z),gallery.sharedMaterial);
+                if(floor>0)
+                {
+                    Box(group,"GalleryBoundary_Before",new Vector3(rail.center.x,rail.center.y,(rail.min.z+bounds.min.z)*.5f),
+                        new Vector3(rail.size.x,rail.size.y,bounds.min.z-rail.min.z),gallery.sharedMaterial);
+                    Box(group,"GalleryBoundary_After",new Vector3(rail.center.x,rail.center.y,(bounds.max.z+rail.max.z)*.5f),
+                        new Vector3(rail.size.x,rail.size.y,rail.max.z-bounds.max.z),gallery.sharedMaterial);
+                }
                 float x=bounds.center.x,y=floor*3.3f;
                 float[] openings={5.375f,10.125f};
                 float start=bounds.min.z;
@@ -58,3 +61,4 @@ namespace Campus.Editor
         }
     }
 }
+

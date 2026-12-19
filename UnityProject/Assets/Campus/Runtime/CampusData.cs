@@ -11,7 +11,7 @@ namespace Campus.Navigation
         public Vector3 position;
         public bool surveyed;
         public bool IsWashroom => id != null && id.Contains("-WC-");
-        public string Label => building + " / " + (floor == 0 ? "Ground" : "Floor " + floor) + " / " + name;
+        public string Label => building + " / " + (floor == 0 ? "Ground" : floor == 4 ? "Rooftop" : "Floor " + floor) + " / " + name;
     }
 
     [Serializable] public sealed class Checkpoint
@@ -52,7 +52,7 @@ namespace Campus.Navigation
         public string Validate()
         {
             if (schemaVersion != 1 || rooms == null || checkpoints == null) return "Unsupported or incomplete campus data.";
-            if (rooms.Any(r => r == null || string.IsNullOrEmpty(r.id) || string.IsNullOrEmpty(r.name) || (r.building != "A" && r.building != "B") || r.floor < 0 || r.floor > 3 || !Finite(r.position))) return "Invalid room.";
+            if (rooms.Any(r => r == null || string.IsNullOrEmpty(r.id) || string.IsNullOrEmpty(r.name) || (r.building != "A" && r.building != "B") || r.floor < 0 || r.floor > 4 || (r.floor == 4 && r.building != "A") || !Finite(r.position))) return "Invalid room.";
             if (rooms.Select(r => r.id).Distinct().Count() != rooms.Length) return "Duplicate room ID.";
             if (checkpoints.Any(c => c == null || string.IsNullOrEmpty(c.id) || c.floor < 0 || c.floor > 3 || !Finite(c.position) || float.IsNaN(c.facingYaw) || float.IsInfinity(c.facingYaw))) return "Invalid checkpoint.";
             if (checkpoints.Select(c => c.id).Distinct().Count() != checkpoints.Length) return "Duplicate checkpoint ID.";
@@ -73,17 +73,18 @@ namespace Campus.Navigation
                     int number = f == 0 ? i + 1 : 4 + (f - 1) * 6 + i;
                     string name = "Classroom " + number;
                     if (f == 0 && i >= 3) name = new[] { "Computer Lab", "Language Lab", "IoT Lab" }[i - 3];
+                    if(b==1 && f==0 && i>=2)name=new[]{"Seminar Room","Sports Room","Canteen","Canteen"}[i-2];
                     list.Add(new Room { id = building + "-F" + f + "-R" + (i + 1), building = building, floor = f, name = name,
                         position = new Vector3(b == 0 ? -4.4f : 11.8f, f * 3.3f + .01f, z[i] + 1.35f) });
                 }
                 list.Add(new Room { id = building + "-F" + f + "-OFFICE", building = building, floor = f,
-                    name = f == 1 ? "Environment Lab" : f == 2 ? "Library" : "Office",
-                    position = f == 0 ? new Vector3(b == 0 ? -2.5f : 9.9f,.07f,-7.5f) : new Vector3(b == 0 ? -5.75f : 13.65f, f * 3.3f + .01f, -10) });
+                    name = b==1 && f==0 ? "Reception" : f == 1 ? "Environment Lab" : f == 2 ? "Library" : "Office",
+                    position = f == 0 ? (b==0 ? new Vector3(-2.5f,.07f,-7.5f) : new Vector3(16.8f,.07f,-6.45f)) : new Vector3(b == 0 ? -5.75f : 13.65f, f * 3.3f + .01f, -10) });
             }
             list.AddRange(Washrooms());
             var cp = new System.Collections.Generic.List<Checkpoint> {
-                new Checkpoint {id="gate-a",label="Main gate A",position=new Vector3(-11.5f,.785f,-23.4f),facingYaw=0},
-                new Checkpoint {id="gate-b",label="Main gate B",position=new Vector3(21.5f,.785f,-23.4f),facingYaw=0}
+                new Checkpoint {id="gate-a",label="Main gate A",position=new Vector3(-11.5f,.518f,-23.4f),facingYaw=0},
+                new Checkpoint {id="gate-b",label="Main gate B",position=new Vector3(21.5f,.518f,-23.4f),facingYaw=0}
             };
             for (int b = 0; b < 2; b++) for (int f = 0; f < 4; f++)
                 cp.Add(new Checkpoint { id = (b == 0 ? "a" : "b") + "-f" + f, label = "Building " + (b == 0 ? "A" : "B") + " floor " + f,
@@ -137,3 +138,4 @@ namespace Campus.Navigation
         public void Invalidate() { Calibrated = false; }
     }
 }
+

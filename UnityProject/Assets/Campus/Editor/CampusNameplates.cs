@@ -24,7 +24,7 @@ namespace Campus.Editor
             var renderers=building.GetComponentsInChildren<Renderer>(true);
             foreach(var old in renderers.Where(r=>r.name.StartsWith("ROOM_")&&r.name.EndsWith("_Sign_GLB")))old.gameObject.SetActive(false);
             var plateMaterial=renderers.First(r=>r.name.EndsWith("_Sign_Plate")).sharedMaterial;
-            foreach(var room in data.rooms)
+            foreach(var room in data.rooms.Where(r=>!r.id.Contains("-WING-")))
             {
                 string side=room.building=="A"?"Original":"Duplicate";
                 string prefix="ROOM_"+side+"_F"+(room.floor+1)+"_C";
@@ -70,3 +70,4 @@ namespace Campus.Editor
         }
     }
 }
+

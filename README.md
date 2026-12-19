@@ -1,9 +1,15 @@
 # Campus Navigator
 
+## December 2026 source update
+
+The Unity source now includes the updated landscape, daylight, guide appearance and cinematic camera work. Before opening Unity, run `./tools/Restore-UnityAssets.ps1` from the repository root to restore the compressed Peepal landscape mesh. Open `UnityProject` with Unity **6000.6.8f1**. The script verifies the restored file checksum.
+
+The Windows build and 4K walkthrough video remain local. Earlier QA documents describe the previous revision and should be rerun for this source update.
+
 **Status: working development project, not a release-certified Android navigation app.** Read TESTING.md for the evidence and remaining gates. This folder does not overwrite the earlier Unity or Blender project.
 
 ## Open
-In Unity Hub, add `UnityProject` under this folder using **Unity 6000.3.10f1**. Open `Assets/Campus/Scenes/Campus.unity` and press Play. A Windows development preview is built into `Builds/Windows` when the build succeeds.
+In Unity Hub, add `UnityProject` under this folder using **Unity 6000.6.8f1**. Open `Assets/Campus/Scenes/Campus.unity` and press Play. A Windows development preview is built into `Builds/Windows` when the build succeeds.
 
 The built preview is `Builds/Windows/CampusNavigator.exe`. Keep its companion folders and DLLs together. This is a Windows preview, not the Android APK.
 

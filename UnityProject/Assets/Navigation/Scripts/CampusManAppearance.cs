@@ -5,11 +5,11 @@ using UnityEngine;
 public sealed class CampusManAppearance : MonoBehaviour
 {
     private bool built;
+    private readonly List<Transform> ankles = new List<Transform>();
+    private readonly List<Transform> legs = new List<Transform>();
     private readonly List<Object> ownedAssets = new List<Object>();
     private readonly List<Transform> knees = new List<Transform>();
     private readonly List<Transform> elbows = new List<Transform>();
-    private readonly List<Transform> legRoots = new List<Transform>();
-    private readonly List<Transform> armRoots = new List<Transform>();
 
     public void Build()
     {
@@ -57,7 +57,6 @@ public sealed class CampusManAppearance : MonoBehaviour
         foreach(var side in new[]{"L","R"})
         {
             var arm=transform.Find("ANIM_Companion_arm_"+side);
-            armRoots.Add(arm);
             Shape("Shirt sleeve",arm,Vector3.zero,new[]{0.06f,0.25f,0.32f},new[]{0.07f,0.08f,0.045f},new[]{0.07f,0.08f,0.045f},shirt);
             var elbow=new GameObject("Elbow").transform;
             elbow.SetParent(arm,false); elbow.localPosition=new Vector3(0,0.03f,0);
@@ -67,25 +66,39 @@ public sealed class CampusManAppearance : MonoBehaviour
             Ellipsoid("Hand",elbow,new Vector3(0,-0.28f,0),new Vector3(0.08f,0.115f,0.055f),skin);
             Ellipsoid("Thumb",elbow,new Vector3(0.045f,-0.265f,0.01f),new Vector3(0.032f,0.065f,0.035f),skin);
             var leg=transform.Find("ANIM_Companion_leg_"+side);
-            legRoots.Add(leg);
-            Shape("Trouser thigh",leg,Vector3.zero,new[]{0.015f,0.18f,0.34f},new[]{0.067f,0.085f,0.09f},new[]{0.065f,0.08f,0.085f},jeans);
             var knee=new GameObject("Knee").transform;
             knee.SetParent(leg,false);knee.localPosition=new Vector3(0,0.015f,0);
             knees.Add(knee);
-            Ellipsoid("Knee joint",knee,Vector3.zero,Vector3.one*0.135f,jeans);
-            Shape("Trouser shin",knee,Vector3.zero,new[]{-0.29f,-0.15f,0.02f},new[]{0.05f,0.06f,0.068f},new[]{0.05f,0.06f,0.066f},jeans);
-            Ellipsoid("Shoe",knee,new Vector3(0,-0.30f,0.035f),new Vector3(0.135f,0.105f,0.24f),shoes);
-            Ellipsoid("Sole",knee,new Vector3(0,-0.338f,0.035f),new Vector3(0.14f,0.03f,0.245f),white);
+            Shape("Trousers", leg, Vector3.zero,
+                new[] { -.275f, -.135f, -.035f, .015f, .075f, .18f, .34f },
+                new[] { .05f, .06f, .068f, .069f, .074f, .085f, .09f },
+                new[] { .05f, .06f, .066f, .067f, .071f, .08f, .085f },
+                jeans, knee);
+            var ankle = new GameObject("Ankle").transform;
+            ankle.SetParent(knee, false);
+            ankle.localPosition = Vector3.down * .29f;
+            ankles.Add(ankle);
+            legs.Add(leg);
+            Ellipsoid("Shoe",ankle,new Vector3(0,-0.01f,0.035f),new Vector3(0.135f,0.105f,0.24f),shoes);
+            Ellipsoid("Sole",ankle,new Vector3(0,-0.048f,0.035f),new Vector3(0.14f,0.03f,0.245f),white);
         }
     }
 
-    private void LateUpdate()
+    public void ApplyJointPose(float phase, float blend)
     {
-        for(int i=0;i<knees.Count;i++)
+        for (int i = 0; i < knees.Count; i++)
         {
-            float angle=Mathf.DeltaAngle(0,legRoots[i].localEulerAngles.x);
-            knees[i].localRotation=Quaternion.Euler(-Mathf.Max(0,angle)*1.1f,0,0);
-            elbows[i].localRotation=Quaternion.Euler(-12f-Mathf.Abs(Mathf.DeltaAngle(0,armRoots[i].localEulerAngles.x))*0.3f,0,0);
+            float step = phase + i * Mathf.PI;
+            // Flex through the swing phase and extend before the next contact.
+            float swingLift = Mathf.Max(0f, Mathf.Cos(step - .35f));
+            float kneePitch = 36f * swingLift * swingLift * blend;
+            knees[i].localRotation = Quaternion.Euler(kneePitch, 0f, 0f);
+            float legPitch = Mathf.DeltaAngle(0f, legs[i].localEulerAngles.x);
+            float anklePitch = -(legPitch + kneePitch) * Mathf.Lerp(.9f, .5f, swingLift);
+            ankles[i].localRotation = Quaternion.Euler(anklePitch, 0f, 0f);
+
+            float elbowPitch = -10f - (1f - Mathf.Sin(step)) * 5f * blend;
+            elbows[i].localRotation = Quaternion.Euler(elbowPitch, 0f, 0f);
         }
     }
 
@@ -104,38 +117,102 @@ public sealed class CampusManAppearance : MonoBehaviour
         Destroy(obj.GetComponent<Collider>());
     }
 
-    private void Shape(string name, Transform parent, Vector3 position, float[] heights, float[] widths, float[] depths, Material material)
+    private static float ProfileSlope(float[] heights, float[] radii, int index)
     {
-        const int sides=24;
-        var vertices=new List<Vector3>();
-        var triangles=new List<int>();
-        for(int ring=0;ring<heights.Length;ring++)
-            for(int j=0;j<sides;j++)
-            {
-                float a=j*Mathf.PI*2f/sides;
-                vertices.Add(new Vector3(Mathf.Cos(a)*widths[ring],heights[ring],Mathf.Sin(a)*depths[ring]));
-            }
-        for(int r=0;r<heights.Length-1;r++)
-            for(int j=0;j<sides;j++)
-            {
-                int a=r*sides+j,b=r*sides+(j+1)%sides,c=a+sides,d=b+sides;
-                triangles.AddRange(new[]{a,c,b,b,c,d});
-            }
-        for(int end=0;end<2;end++)
+        if (index == 0 || index == heights.Length - 1) return 0f;
+        float before = (radii[index] - radii[index - 1]) / (heights[index] - heights[index - 1]);
+        float after = (radii[index + 1] - radii[index]) / (heights[index + 1] - heights[index]);
+        return before * after > 0f ? 2f * before * after / (before + after) : 0f;
+    }
+
+    private static float ProfileRadius(float[] heights, float[] radii, int segment, float t)
+    {
+        float span = heights[segment + 1] - heights[segment];
+        float remaining = 1f - t;
+        return remaining * remaining * ((1f + 2f * t) * radii[segment]
+                   + t * span * ProfileSlope(heights, radii, segment))
+             + t * t * ((3f - 2f * t) * radii[segment + 1]
+                   - remaining * span * ProfileSlope(heights, radii, segment + 1));
+    }
+
+    private void Shape(string name, Transform parent, Vector3 position, float[] heights,
+        float[] widths, float[] depths, Material material, Transform bend = null)
+    {
+        const int sides = 32;
+        const int subdivisions = 4;
+        int ringCount = (heights.Length - 1) * subdivisions + 1;
+        var vertices = new List<Vector3>(ringCount * sides + 2);
+        var triangles = new List<int>(ringCount * sides * 6);
+        for (int ring = 0; ring < ringCount; ring++)
         {
-            int ring=end==0?0:heights.Length-1,center=vertices.Count;
-            vertices.Add(new Vector3(0,heights[ring],0));
-            for(int j=0;j<sides;j++)
+            int segment = Mathf.Min(ring / subdivisions, heights.Length - 2);
+            float t = (ring - segment * subdivisions) / (float)subdivisions;
+            float height = Mathf.Lerp(heights[segment], heights[segment + 1], t);
+            float width = ProfileRadius(heights, widths, segment, t);
+            float depth = ProfileRadius(heights, depths, segment, t);
+            for (int side = 0; side < sides; side++)
             {
-                int a=ring*sides+j,b=ring*sides+(j+1)%sides;
-                triangles.AddRange(end==0?new[]{center,a,b}:new[]{center,b,a});
+                float angle = side * (2f * Mathf.PI / sides);
+                vertices.Add(new Vector3(Mathf.Cos(angle) * width, height, Mathf.Sin(angle) * depth));
             }
         }
-        var mesh=new Mesh {name=name};
-        mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();ownedAssets.Add(mesh);
-        var obj=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));
-        obj.transform.SetParent(parent,false);obj.transform.localPosition=position;
-        obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterial=material;
+        for (int ring = 0; ring < ringCount - 1; ring++)
+            for (int side = 0; side < sides; side++)
+            {
+                int a = ring * sides + side;
+                int b = ring * sides + (side + 1) % sides;
+                triangles.AddRange(new[] { a, a + sides, b, b, a + sides, b + sides });
+            }
+        for (int end = 0; end < 2; end++)
+        {
+            int ring = end == 0 ? 0 : ringCount - 1;
+            int center = vertices.Count;
+            vertices.Add(Vector3.up * heights[end == 0 ? 0 : heights.Length - 1]);
+            for (int side = 0; side < sides; side++)
+            {
+                int a = ring * sides + side;
+                int b = ring * sides + (side + 1) % sides;
+                triangles.AddRange(end == 0 ? new[] { center, a, b } : new[] { center, b, a });
+            }
+        }
+        var mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        ownedAssets.Add(mesh);
+
+        var visual = new GameObject(name);
+        visual.transform.SetParent(parent, false);
+        visual.transform.localPosition = position;
+        if (bend == null)
+        {
+            visual.AddComponent<MeshFilter>().sharedMesh = mesh;
+            visual.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return;
+        }
+
+        var weights = new BoneWeight[vertices.Count];
+        for (int i = 0; i < weights.Length; i++)
+        {
+            float lower = 1f - Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(bend.localPosition.y - .09f, bend.localPosition.y + .09f, vertices[i].y));
+            weights[i] = new BoneWeight { boneIndex0 = 0, weight0 = 1f - lower, boneIndex1 = 1, weight1 = lower };
+        }
+        mesh.bindposes = new[]
+        {
+            parent.worldToLocalMatrix * visual.transform.localToWorldMatrix,
+            bend.worldToLocalMatrix * visual.transform.localToWorldMatrix
+        };
+        mesh.boneWeights = weights;
+        var renderer = visual.AddComponent<SkinnedMeshRenderer>();
+        renderer.rootBone = parent;
+        renderer.bones = new[] { parent, bend };
+        renderer.sharedMesh = mesh;
+        renderer.sharedMaterial = material;
+        var bounds = mesh.bounds;
+        bounds.Expand(.5f);
+        renderer.localBounds = bounds;
     }
 
     private void OnDestroy()

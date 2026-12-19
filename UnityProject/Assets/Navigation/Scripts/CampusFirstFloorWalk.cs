@@ -14,10 +14,11 @@ public sealed class CampusFirstFloorWalk : MonoBehaviour
     public float DistanceWalked { get; private set; }
     private NavMeshDataInstance instance;
     private Transform person, body, head;
+    private CampusManAppearance appearance;
     private readonly Transform[] limbs = new Transform[4];
     private readonly Vector3[] rests = new Vector3[4];
     private Vector3 lastPosition, heading = Vector3.forward, cameraVelocity, cameraPosition;
-    private float phase;
+    private float phase, walkBlend, walkBlendVelocity;
     private bool ready, cameraReady;
     private Material routeMaterial;
 
@@ -58,7 +59,8 @@ public sealed class CampusFirstFloorWalk : MonoBehaviour
         limbs[2] = Joint("leg_L", new Vector3(-.095f, .36f, 0));
         limbs[3] = Joint("leg_R", new Vector3(.095f, .36f, 0));
         for (int i = 0; i < 4; i++) rests[i] = limbs[i].localPosition;
-        person.gameObject.AddComponent<CampusManAppearance>().Build();
+        appearance = person.gameObject.AddComponent<CampusManAppearance>();
+        appearance.Build();
         Agent = person.gameObject.AddComponent<NavMeshAgent>();
         Agent.radius = .18f;
         Agent.height = 1.65f;
@@ -98,17 +100,28 @@ public sealed class CampusFirstFloorWalk : MonoBehaviour
             var direction = horizontal.normalized;
             person.rotation = Quaternion.Slerp(person.rotation, Quaternion.LookRotation(direction), 1 - Mathf.Exp(-9 * Time.deltaTime));
             heading = Vector3.Slerp(heading, direction, 1 - Mathf.Exp(-5 * Time.deltaTime)).normalized;
-            phase += horizontal.magnitude / .95f * Mathf.PI * 2;
+            phase = Mathf.Repeat(phase + delta.magnitude / .95f * (2f * Mathf.PI), 2f * Mathf.PI);
         }
-        float swing = moving ? Mathf.Sin(phase) : 0;
-        for (int i = 0; i < 4; i++)
+        float speed = Time.deltaTime > 0f ? delta.magnitude / Time.deltaTime : 0f;
+        float targetBlend = Arrived ? 0f : Mathf.Clamp01(speed / Mathf.Max(.01f, walkingSpeed));
+        walkBlend = Mathf.SmoothDamp(walkBlend, targetBlend, ref walkBlendVelocity, .14f);
+
+        float swing = Mathf.Sin(phase) * walkBlend;
+        float rise = (1f - Mathf.Cos(2f * phase)) * .008f * walkBlend;
+        Vector3 lift = Vector3.up * rise;
+        for (int i = 0; i < limbs.Length; i++)
         {
-            var rotation = Quaternion.Euler(swing * ((i == 0 || i == 3) ? 1 : -1) * (i < 2 ? 20 : 25), 0, 0);
+            float pitch = swing * ((i == 0 || i == 3) ? 1f : -1f) * (i < 2 ? 17f : 23f);
+            var rotation = Quaternion.Euler(pitch, 0f, 0f);
             var pivot = rests[i] + Vector3.up * .32f;
-            limbs[i].localPosition = pivot + rotation * (rests[i] - pivot);
+            limbs[i].localPosition = pivot + rotation * (rests[i] - pivot) + lift;
             limbs[i].localRotation = rotation;
         }
-        body.localRotation = Quaternion.Euler(moving ? 2 : 0, swing * 2, -swing);
+        body.localPosition = new Vector3(0f, 1.12f, 0f) + lift;
+        body.localRotation = Quaternion.Euler(2f * walkBlend, 3f * swing, -swing);
+        head.localPosition = new Vector3(0f, 1.68f, 0f) + lift;
+        head.localRotation = Quaternion.Euler(0f, swing, .4f * swing);
+        appearance.ApplyJointPose(phase, walkBlend);
         if (!Arrived && !Agent.pathPending && Agent.remainingDistance <= Agent.stoppingDistance + .02f)
         {
             Arrived = true;

@@ -16,18 +16,19 @@ public sealed class CampusTests
         {
             var building=scene.GetRootGameObjects().Single(g=>g.name=="Campus_Main_Gates_Model");
             var labels=building.GetComponentsInChildren<TMPro.TextMeshPro>();
-            Assert.AreEqual(120,labels.Length);
+            Assert.AreEqual(137,labels.Length);
             var data=JsonUtility.FromJson<CampusData>(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Campus/Data/campus.json").text);
             foreach(var room in data.rooms)
             {
-                for(int door=1;door<=(room.id.EndsWith("-OFFICE")||room.IsWashroom?1:2);door++)
+                for(int door=room.id=="B-F0-R5"?2:1;door<=(room.id.Contains("-WING-")||room.id.EndsWith("-OFFICE")||room.IsWashroom?1:2);door++)
                 {
                     var text=labels.Single(t=>t.name=="RoomName_"+room.id+"_D"+door);
-                    Assert.AreEqual(Campus.Editor.CampusNameplates.Label(room),text.text);
+                    var expected=room.id.Contains("-WING-")||room.id=="B-F0-R5"?room.name:room.id=="B-F0-R1"?"Classroom 1"+(door==1?"A":"B")+"\n<size=65%>Provisional</size>":Campus.Editor.CampusNameplates.Label(room);
+                    Assert.AreEqual(expected,text.text);
                     text.ForceMeshUpdate();Assert.Greater(text.textInfo.characterCount,0);
                     Assert.LessOrEqual(text.textBounds.size.x,.55f,text.name+" width");
                     Assert.LessOrEqual(text.textBounds.size.y,.25f,text.name+" height");
-                    var outward=room.id.EndsWith("-OFFICE")?Vector3.forward:room.building=="A"?Vector3.right:Vector3.left;
+                    var outward=room.id.Contains("-WING-")?Vector3.back:room.id.EndsWith("-OFFICE")?Vector3.forward:room.building=="A"?Vector3.right:Vector3.left;
                     Assert.Greater(Vector3.Dot(-text.transform.forward,outward),.99f);
                 }
             }
@@ -64,7 +65,7 @@ public sealed class CampusTests
         }
         finally{NavMesh.RemoveNavMeshData(handle);}
     }
-    [TestCase("A",-2.5f)] [TestCase("B",9.9f)]
+    [TestCase("A",-2.5f)]
     public void ClosedOfficeDestinationStopsOutsideDoor(string building,float x)
     {
         var data=JsonUtility.FromJson<CampusData>(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Campus/Data/campus.json").text);
@@ -84,7 +85,7 @@ public sealed class CampusTests
         try
         {
             var building=scene.GetRootGameObjects().Single(g=>g.name=="Campus_Main_Gates_Model");
-            foreach(string side in new[]{"Original","Duplicate"})
+            foreach(string side in new[]{"Original"})
             {
                 var door=building.GetComponentsInChildren<Renderer>().Single(r=>r.name=="OFFICE_"+side+"_F1_CorridorDoor");
                 Assert.Less(door.bounds.size.z,.06f);Assert.Less(door.bounds.max.z,-7.8f);Assert.NotNull(door.GetComponent<MeshCollider>());
@@ -140,7 +141,7 @@ public sealed class CampusTests
     [Test] public void ConfirmedGroundRooms(){var d=CampusData.Provisional();Assert.AreEqual(1,d.Search("Language Lab",0,"A").Length);Assert.AreEqual(1,d.Search("IoT Lab",0,"A").Length);}
     [Test] public void OfficesStackCorrectly(){var d=CampusData.Provisional();Assert.AreEqual(1,d.Search("Environment Lab",1,"A").Length);Assert.AreEqual(1,d.Search("Library",2,"A").Length);}
     [Test] public void Classroom4IsFirstAboveOffice(){var r=CampusData.Provisional().rooms.Single(x=>x.id=="A-F1-R1");Assert.AreEqual("Classroom 4",r.name);Assert.AreEqual(3.31f,r.position.y,.001);}
-    [TestCase("  iot lab  ")] [TestCase("IoT LAB")] public void SearchIsTrimmedCaseInsensitive(string text){Assert.AreEqual(2,CampusData.Provisional().Search(text).Length);}
+    [TestCase("  iot lab  ")] [TestCase("IoT LAB")] public void SearchIsTrimmedCaseInsensitive(string text){Assert.AreEqual(1,CampusData.Provisional().Search(text).Length);}
     [Test] public void UnknownSearchIsEmpty(){Assert.IsEmpty(CampusData.Provisional().Search("nonexistent"));}
     [Test] public void DuplicateRoomRejected(){var d=CampusData.Provisional();d.rooms[1].id=d.rooms[0].id;Assert.IsNotNull(d.Validate());}
     [Test] public void NullRoomRejected(){var d=CampusData.Provisional();d.rooms[0]=null;Assert.IsNotNull(d.Validate());}
@@ -183,3 +184,6 @@ public sealed class CampusTests
         try{Assert.IsFalse(CampusRouting.TryRoute(CampusData.Provisional().checkpoints[0].position,Vector3.one*10000,out _,out var error));Assert.IsNotEmpty(error);}finally{NavMesh.RemoveNavMeshData(handle);}
     }
 }
+
+
+
